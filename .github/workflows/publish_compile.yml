@@ -1,0 +1,64 @@
+name: Publish Weekly Compilation
+
+on:
+  schedule:
+    # Chủ nhật lúc 10:00 UTC = 17:00 giờ Việt Nam
+    - cron: "0 10 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  compile-and-upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install FFmpeg & dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          pip install -r requirements.txt
+
+      - name: Download recent episode artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p compile_inputs
+          python3 - << 'EOF'
+          import json, subprocess
+          out = subprocess.check_output([
+              "gh", "api",
+              f"repos/${{ github.repository }}/actions/artifacts?per_page=10"
+          ], text=True)
+          items = json.loads(out).get("artifacts", [])
+          eps = [a for a in items if a["name"].startswith("episode-") and not a["expired"]][:4]
+          for a in eps:
+              print("Downloading", a["name"])
+              subprocess.check_call(["gh", "run", "download", str(a["workflow_run"]["id"]), "-n", a["name"], "-D", f"compile_inputs/{a['name']}"])
+          EOF
+
+      - name: Compile & Upload to YouTube
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          YT_PRIVACY: public
+        run: python scripts/5_compile_and_upload.py
+
+      - name: Commit updated state.json
+        run: |
+          git config user.name "pip-story-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add data/state.json
+          git diff --cached --quiet || git commit -m "chore: record weekly compilation"
+          git push
