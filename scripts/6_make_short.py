@@ -1,0 +1,271 @@
+import asyncio
+import datetime
+import json
+import os
+import random
+import subprocess
+import textwrap
+import edge_tts
+import requests
+from google.oauth2.credentials import Credentials
+from googleapiclient.discovery import build
+from googleapiclient.http import MediaFileUpload
+from PIL import Image, ImageDraw, ImageFont
+
+FALLBACK_DIR = "assets/fallback_scenes"
+BGM_PATH = "assets/bgm_lullaby.mp3"
+WIDTH, HEIGHT, FPS = 1080, 1920, 30
+SUP_W, SUP_H = 2160, 3840  # 2x supersample cho zoompan mượt không giật
+MODELS = ["gemini-2.5-flash", "gemini-2.0-flash"]
+VOICE = os.environ.get("TTS_VOICE", "en-US-AriaNeural")
+RATE = os.environ.get("TTS_RATE", "-10%")
+SCENE_KEYS = ["morning", "path", "sunset", "night"]
+MOTIONS = ["zoom-in", "pan-right", "zoom-out", "pan-left"]
+
+
+def get_api_keys():
+    raw = os.environ.get("GEMINI_API_KEYS", "") or os.environ.get("GEMINI_API_KEY", "")
+    return [k.strip() for k in raw.replace("\n", ",").split(",") if k.strip()]
+
+
+def load_font(size, bold=True):
+    candidates = [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+    ]
+    for c in candidates:
+        if os.path.exists(c):
+            return ImageFont.truetype(c, size)
+    return ImageFont.load_default()
+
+
+def generate_short_script(keys):
+    themes = [
+        "Word of the Day with Pip: gentle kindness words",
+        "Mini 40-second bedtime story with Pip and Bella",
+        "Funny little woodland secret Sunny shares with Pip",
+        "A calm breathing game with Pip before sleep",
+        "English vocabulary riddle with Pip the little fox",
+    ]
+    chosen = random.choice(themes)
+    prompt = f"""
+Create a heartwarming YouTube Short script (35-50 seconds total when read slowly) for kids ages 3-7 on "Pip's Story Meadow".
+Characters: Pip (cute baby red fox with round glasses and sky-blue scarf), Bella (gentle white bunny), Sunny (cheerful yellow bird).
+Theme today: {chosen}
+
+Return ONLY valid JSON:
+{{
+  "title": "Catchy short title under 70 chars #Shorts",
+  "description": "1-2 warm sentences for parents and kids, ending with #Shorts #BedtimeStories #KidsEnglish #PipStoryMeadow",
+  "tags": ["shorts", "kids english", "bedtime story", "pip story meadow"],
+  "word_badge": "WORD: KINDNESS",
+  "scenes": [
+    {{"title": "Hook", "voice": "Short warm 1-2 sentence hook (18-24 words).", "bg_key": "morning"}},
+    {{"title": "Middle 1", "voice": "1-2 simple sentences (20-26 words).", "bg_key": "path"}},
+    {{"title": "Middle 2", "voice": "1-2 cozy sentences (20-26 words).", "bg_key": "sunset"}},
+    {{"title": "Closing", "voice": "Sweet ending + goodnight/see you tomorrow (16-22 words).", "bg_key": "night"}}
+  ]
+}}
+Rules:
+- Exactly 4 scenes, total 80-105 words so duration stays strictly 35-55 seconds (ideal for YouTube Shorts).
+- Simple cheerful English, no emojis, no markdown.
+"""
+    payload = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"temperature": 0.9, "responseMimeType": "application/json"},
+    }
+    last_err = None
+    for model in MODELS:
+        for key in keys:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
+            try:
+                r = requests.post(url, json=payload, timeout=45)
+                if r.status_code == 200:
+                    return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+                last_err = f"{model} HTTP {r.status_code}: {r.text[:200]}"
+            except Exception as exc:
+                last_err = f"{model} err: {exc}"
+    raise RuntimeError(f"Gemini Short generation failed: {last_err}")
+
+
+def probe_duration(path):
+    out = subprocess.check_output([
+        "ffprobe", "-v", "error", "-show_entries", "format=duration",
+        "-of", "default=noprint_wrappers=1:nokey=1", path,
+    ], text=True).strip()
+    return float(out)
+
+
+async def synth_all(scenes):
+    os.makedirs("build_short/audio", exist_ok=True)
+    for i, s in enumerate(scenes):
+        ap = f"build_short/audio/s{i + 1:02d}.mp3"
+        comm = edge_tts.Communicate(text=s["voice"].strip(), voice=VOICE, rate=RATE)
+        await comm.save(ap)
+        s["audio_path"] = ap
+        s["duration"] = round(probe_duration(ap) + 0.35, 2)
+    return scenes
+
+
+def make_vertical_frame(scene, idx, story, out_png):
+    bg_key = scene.get("bg_key", SCENE_KEYS[idx % len(SCENE_KEYS)])
+    img_path = os.path.join(FALLBACK_DIR, f"{bg_key}.jpg")
+    if not os.path.exists(img_path):
+        img_path = os.path.join(FALLBACK_DIR, "morning.jpg")
+
+    src = Image.open(img_path).convert("RGB")
+    target_ratio = WIDTH / HEIGHT
+    src_ratio = src.width / src.height
+    if src_ratio > target_ratio:
+        new_w = int(src.height * target_ratio)
+        left = (src.width - new_w) // 2
+        cropped = src.crop((left, 0, left + new_w, src.height))
+    else:
+        new_h = int(src.width / target_ratio)
+        top = (src.height - new_h) // 2
+        cropped = src.crop((0, top, src.width, top + new_h))
+
+    im = cropped.resize((WIDTH, HEIGHT), Image.LANCZOS).convert("RGBA")
+    ov = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+    d = ImageDraw.Draw(ov)
+
+    d.rectangle([0, 0, WIDTH, 340], fill=(28, 20, 14, 120))
+    d.rectangle([0, 1260, WIDTH, HEIGHT], fill=(24, 18, 12, 165))
+
+    badge = str(story.get("word_badge") or "PIP'S STORY MEADOW").upper()[:28]
+    d.rounded_rectangle([90, 160, WIDTH - 90, 250], radius=45, fill=(255, 244, 214, 238), outline=(224, 122, 63, 255), width=6)
+    d.text((WIDTH // 2, 205), badge, font=load_font(40, bold=True), fill=(176, 72, 24, 255), anchor="mm")
+
+    lines = textwrap.wrap(scene["voice"].strip(), width=28)[:5]
+    if lines:
+        f_sub = load_font(46, bold=True)
+        line_h = 62
+        box_h = len(lines) * line_h + 56
+        box_y = 1520 - box_h
+        d.rounded_rectangle([70, box_y, WIDTH - 120, box_y + box_h], radius=30, fill=(24, 18, 14, 200))
+        for li, ln in enumerate(lines):
+            d.text((WIDTH // 2 - 25, box_y + 28 + li * line_h + 26), ln, font=f_sub, fill=(255, 255, 255, 255), anchor="mm")
+
+    Image.alpha_composite(im, ov).convert("RGB").save(out_png, "PNG")
+
+
+def render_clip_smooth(scene, idx, png_path, out_mp4):
+    dur = float(scene["duration"])
+    frames = max(int(dur * FPS), FPS)
+    motion = MOTIONS[idx % len(MOTIONS)]
+    p = f"(on/{frames})"
+
+    if motion == "zoom-in":
+        zp = f"zoompan=z='1.0+0.07*{p}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={WIDTH}x{HEIGHT}:fps={FPS}"
+    elif motion == "zoom-out":
+        zp = f"zoompan=z='1.07-0.07*{p}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={WIDTH}x{HEIGHT}:fps={FPS}"
+    elif motion == "pan-left":
+        zp = f"zoompan=z=1.08:x='(iw-iw/zoom)*(1-{p})':y='ih/2-(ih/zoom/2)':d={frames}:s={WIDTH}x{HEIGHT}:fps={FPS}"
+    else:
+        zp = f"zoompan=z=1.08:x='(iw-iw/zoom)*{p}':y='ih/2-(ih/zoom/2)':d={frames}:s={WIDTH}x{HEIGHT}:fps={FPS}"
+
+    fade_out_st = max(0.2, dur - 0.35)
+    vf = f"scale={SUP_W}:{SUP_H}:flags=lanczos,{zp},fade=t=in:st=0:d=0.3,fade=t=out:st={fade_out_st:.2f}:d=0.35,format=yuv420p"
+
+    subprocess.check_call([
+        "ffmpeg", "-y",
+        "-i", png_path,
+        "-i", scene["audio_path"],
+        "-vf", vf,
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "22",
+        "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
+        "-t", f"{dur:.2f}",
+        out_mp4,
+    ])
+
+
+def upload_short(story, video_path):
+    creds = Credentials(
+        token=None,
+        refresh_token=os.environ["YT_REFRESH_TOKEN"],
+        token_uri="https://oauth2.googleapis.com/token",
+        client_id=os.environ["YT_CLIENT_ID"],
+        client_secret=os.environ["YT_CLIENT_SECRET"],
+        scopes=[
+            "https://www.googleapis.com/auth/youtube.upload",
+            "https://www.googleapis.com/auth/youtube",
+        ],
+    )
+    youtube = build("youtube", "v3", credentials=creds)
+    offset_hours = int(os.environ.get("YT_PUBLISH_OFFSET_HOURS", "1"))
+    status_body = {"selfDeclaredMadeForKids": True}
+    if offset_hours > 0:
+        dt = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=offset_hours)
+        status_body["privacyStatus"] = "private"
+        status_body["publishAt"] = dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    else:
+        status_body["privacyStatus"] = "public"
+
+    title = str(story.get("title", "Pip's Mini Story #Shorts"))
+    if "#shorts" not in title.lower():
+        title = f"{title[:88]} #Shorts"
+
+    body = {
+        "snippet": {
+            "title": title[:100],
+            "description": str(story.get("description", "Gentle English story for kids! #Shorts"))[:4900],
+            "tags": story.get("tags", ["shorts", "kids english", "pip story meadow"]),
+            "categoryId": "27",
+            "defaultLanguage": "en",
+            "defaultAudioLanguage": "en",
+        },
+        "status": status_body,
+    }
+    media = MediaFileUpload(video_path, mimetype="video/mp4", resumable=True, chunksize=4 * 1024 * 1024)
+    req = youtube.videos().insert(part="snippet,status", body=body, media_body=media)
+    resp = None
+    while resp is None:
+        _, resp = req.next_chunk()
+    print(f"Short uploaded! Video ID: {resp['id']}")
+
+
+def main():
+    keys = get_api_keys()
+    if not keys:
+        raise RuntimeError("Missing GEMINI_API_KEYS environment variable.")
+    os.makedirs("build_short/frames", exist_ok=True)
+    os.makedirs("build_short/clips", exist_ok=True)
+
+    story = generate_short_script(keys)
+    scenes = asyncio.run(synth_all(story["scenes"][:4]))
+
+    clip_paths = []
+    for i, s in enumerate(scenes):
+        png = f"build_short/frames/s{i + 1:02d}.png"
+        mp4 = f"build_short/clips/s{i + 1:02d}.mp4"
+        make_vertical_frame(s, i, story, png)
+        render_clip_smooth(s, i, png, mp4)
+        clip_paths.append(os.path.abspath(mp4))
+
+    concat_txt = "build_short/concat.txt"
+    with open(concat_txt, "w", encoding="utf-8") as f:
+        for p in clip_paths:
+            f.write(f"file '{p}'\n")
+
+    raw_mp4 = "build_short/short_raw.mp4"
+    final_mp4 = "build_short/short_final.mp4"
+    subprocess.check_call([
+        "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", concat_txt, "-c", "copy", raw_mp4,
+    ])
+
+    if os.path.exists(BGM_PATH):
+        subprocess.check_call([
+            "ffmpeg", "-y", "-i", raw_mp4, "-stream_loop", "-1", "-i", BGM_PATH,
+            "-filter_complex", "[1:a]volume=0.10[bgm];[0:a][bgm]amix=inputs=2:duration=first:dropout_transition=2[aout]",
+            "-map", "0:v", "-map", "[aout]", "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", final_mp4,
+        ])
+    else:
+        os.replace(raw_mp4, final_mp4)
+
+    total = round(sum(s["duration"] for s in scenes), 1)
+    print(f"Short ready ({total}s): {final_mp4}")
+    upload_short(story, final_mp4)
+
+
+if __name__ == "__main__":
+    main()
