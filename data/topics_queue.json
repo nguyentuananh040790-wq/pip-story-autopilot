@@ -31,7 +31,7 @@
   },
   {
     "id": "ep03",
-    "status": "pending",
+    "status": "done",
     "title": "Bella's Too-Big Strawberry",
     "moral": "Working together solves big problems",
     "mood": "path",
@@ -41,7 +41,8 @@
       "teamwork",
       "carry",
       "smile"
-    ]
+    ],
+    "video_id": "pM1IAr-OKTA"
   },
   {
     "id": "ep04",
