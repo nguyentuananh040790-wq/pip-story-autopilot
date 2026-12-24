@@ -1,0 +1,71 @@
+name: Publish Pip Story Episode
+
+on:
+  schedule:
+    # Thứ 3, Thứ 5, Thứ 7 lúc 09:00 UTC = 16:00 giờ Việt Nam
+    - cron: "0 9 * * 2,4,6"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install FFmpeg & fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: 1. Generate story JSON (Gemini)
+        env:
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+        run: python scripts/1_generate_story.py
+
+      - name: 2. Generate English voiceover (Edge-TTS)
+        env:
+          TTS_VOICE: en-US-AriaNeural
+          TTS_RATE: "-12%"
+        run: python scripts/2_generate_voice.py
+
+      - name: 3. Render 16:9 HD video (FFmpeg)
+        run: python scripts/3_render_video.py
+
+      - name: 4. Upload to YouTube Data API v3
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          YT_PLAYLIST_ID: ${{ secrets.YT_PLAYLIST_ID }}
+          YT_PRIVACY: public
+          YT_PUBLISH_OFFSET_HOURS: "2"
+        run: python scripts/4_upload_youtube.py
+
+      - name: Save episode MP4 artifact (for Sunday compilation)
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: episode-${{ github.run_number }}
+          path: build/episode.mp4
+          retention-days: 14
+
+      - name: Commit updated topics_queue.json & state.json
+        run: |
+          git config user.name "pip-story-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add data/topics_queue.json data/state.json
+          git diff --cached --quiet || git commit -m "chore: record published episode #${{ github.run_number }}"
+          git push
