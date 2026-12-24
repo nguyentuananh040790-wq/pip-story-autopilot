@@ -9,7 +9,7 @@ OUT_VIDEO = "build/episode.mp4"
 OUT_THUMB = "build/thumbnail.jpg"
 BGM_PATH = "assets/bgm_lullaby.mp3"
 FALLBACK_DIR = "assets/fallback_scenes"
-WIDTH, HEIGHT, FPS = 1280, 720, 24
+WIDTH, HEIGHT, FPS = 1280, 720, 30
 
 
 def load_font(size, bold=True):
@@ -112,24 +112,27 @@ def render_scene_clip(scene, png_path, out_mp4):
     dur = float(scene["duration"])
     frames = max(int(dur * FPS), FPS)
     motion = scene.get("motion", "zoom-in")
+    p = f"(on/{frames})"
+
     if motion == "zoom-in":
-        zp = f"zoompan=z='min(zoom+0.0009,1.10)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={WIDTH}x{HEIGHT}:fps={FPS}"
+        zp = f"zoompan=z='1.0+0.07*{p}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={WIDTH}x{HEIGHT}:fps={FPS}"
     elif motion == "zoom-out":
-        zp = f"zoompan=z='max(1.10-0.0009*on,1.0)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={WIDTH}x{HEIGHT}:fps={FPS}"
+        zp = f"zoompan=z='1.07-0.07*{p}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={WIDTH}x{HEIGHT}:fps={FPS}"
     elif motion == "pan-left":
-        zp = f"zoompan=z=1.08:x='(iw-iw/zoom)*(1-on/{frames})':y='ih/2-(ih/zoom/2)':d={frames}:s={WIDTH}x{HEIGHT}:fps={FPS}"
+        zp = f"zoompan=z=1.08:x='(iw-iw/zoom)*(1-{p})':y='ih/2-(ih/zoom/2)':d={frames}:s={WIDTH}x{HEIGHT}:fps={FPS}"
     else:
-        zp = f"zoompan=z=1.08:x='(iw-iw/zoom)*(on/{frames})':y='ih/2-(ih/zoom/2)':d={frames}:s={WIDTH}x{HEIGHT}:fps={FPS}"
+        zp = f"zoompan=z=1.08:x='(iw-iw/zoom)*{p}':y='ih/2-(ih/zoom/2)':d={frames}:s={WIDTH}x{HEIGHT}:fps={FPS}"
 
     fade_out_st = max(0.2, dur - 0.5)
-    vf = f"{zp},fade=t=in:st=0:d=0.4,fade=t=out:st={fade_out_st:.2f}:d=0.45,format=yuv420p"
+    # Supersample 3x trước zoompan để khử hoàn toàn hiện tượng giật pixel
+    vf = f"scale=3840:2160:flags=lanczos,{zp},fade=t=in:st=0:d=0.4,fade=t=out:st={fade_out_st:.2f}:d=0.45,format=yuv420p"
 
     cmd = [
         "ffmpeg", "-y",
-        "-loop", "1", "-i", png_path,
+        "-i", png_path,
         "-i", scene["audio_path"],
         "-vf", vf,
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "22",
         "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
         "-t", f"{dur:.2f}",
         out_mp4,
