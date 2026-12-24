@@ -1,0 +1,282 @@
+[
+  {
+    "id": "ep01",
+    "status": "pending",
+    "title": "The Little Fox Who Lost His Laugh",
+    "moral": "Sharing kindness brings joy back",
+    "mood": "morning",
+    "vocab": [
+      "meadow",
+      "stretch",
+      "winding path",
+      "share",
+      "kindness"
+    ]
+  },
+  {
+    "id": "ep02",
+    "status": "pending",
+    "title": "Pip and the Sleepy Firefly",
+    "moral": "Even small lights help in the dark",
+    "mood": "night",
+    "vocab": [
+      "firefly",
+      "glow",
+      "whisper",
+      "lantern",
+      "brave"
+    ]
+  },
+  {
+    "id": "ep03",
+    "status": "pending",
+    "title": "Bella's Too-Big Strawberry",
+    "moral": "Working together solves big problems",
+    "mood": "path",
+    "vocab": [
+      "strawberry",
+      "heavy",
+      "teamwork",
+      "carry",
+      "smile"
+    ]
+  },
+  {
+    "id": "ep04",
+    "status": "pending",
+    "title": "The Rainy Day Fort",
+    "moral": "Turning boring days into creative fun",
+    "mood": "sunset",
+    "vocab": [
+      "puddle",
+      "cozy",
+      "blanket",
+      "imagine",
+      "rainbow"
+    ]
+  },
+  {
+    "id": "ep05",
+    "status": "pending",
+    "title": "Sunny Forgets His Song",
+    "moral": "Taking a calm breath helps you remember",
+    "mood": "morning",
+    "vocab": [
+      "melody",
+      "breathe",
+      "branch",
+      "listen",
+      "cheerful"
+    ]
+  },
+  {
+    "id": "ep06",
+    "status": "pending",
+    "title": "The Magic Saying Please",
+    "moral": "Polite words open friendly doors",
+    "mood": "path",
+    "vocab": [
+      "polite",
+      "please",
+      "thank you",
+      "gentle",
+      "welcome"
+    ]
+  },
+  {
+    "id": "ep07",
+    "status": "pending",
+    "title": "Pip's First Night Under the Stars",
+    "moral": "Nighttime sounds are friendly, not scary",
+    "mood": "night",
+    "vocab": [
+      "cricket",
+      "moonlight",
+      "twinkle",
+      "safe",
+      "dream"
+    ]
+  },
+  {
+    "id": "ep08",
+    "status": "pending",
+    "title": "The Lost Blue Scarf",
+    "moral": "Asking for help makes things faster",
+    "mood": "path",
+    "vocab": [
+      "scarf",
+      "search",
+      "clue",
+      "breeze",
+      "grateful"
+    ]
+  },
+  {
+    "id": "ep09",
+    "status": "pending",
+    "title": "The Slowest Snail in the Meadow",
+    "moral": "Everyone moves at their own special pace",
+    "mood": "morning",
+    "vocab": [
+      "snail",
+      "patient",
+      "notice",
+      "petal",
+      "steady"
+    ]
+  },
+  {
+    "id": "ep10",
+    "status": "pending",
+    "title": "Two Acorn Cookies",
+    "moral": "Fair sharing makes every treat sweeter",
+    "mood": "sunset",
+    "vocab": [
+      "acorn",
+      "fair",
+      "half",
+      "picnic",
+      "delicious"
+    ]
+  },
+  {
+    "id": "ep11",
+    "status": "pending",
+    "title": "The Cloud That Looked Like a Whale",
+    "moral": "Curiosity turns the sky into a story",
+    "mood": "morning",
+    "vocab": [
+      "cloud",
+      "float",
+      "whale",
+      "wonder",
+      "soft"
+    ]
+  },
+  {
+    "id": "ep12",
+    "status": "pending",
+    "title": "Bella's Messy Burrow",
+    "moral": "Tidying up together feels calm and quick",
+    "mood": "sunset",
+    "vocab": [
+      "tidy",
+      "burrow",
+      "basket",
+      "neat",
+      "proud"
+    ]
+  },
+  {
+    "id": "ep13",
+    "status": "pending",
+    "title": "The Grumpy Pebble",
+    "moral": "A little patience softens big feelings",
+    "mood": "path",
+    "vocab": [
+      "pebble",
+      "calm",
+      "feelings",
+      "hug",
+      "smooth"
+    ]
+  },
+  {
+    "id": "ep14",
+    "status": "pending",
+    "title": "A Birthday Leaf for Sunny",
+    "moral": "Thoughtful gifts come from the heart",
+    "mood": "sunset",
+    "vocab": [
+      "celebrate",
+      "gift",
+      "ribbon",
+      "surprise",
+      "happy"
+    ]
+  },
+  {
+    "id": "ep15",
+    "status": "pending",
+    "title": "The Whispering Oak Tree",
+    "moral": "Good listeners learn wonderful secrets",
+    "mood": "night",
+    "vocab": [
+      "oak tree",
+      "roots",
+      "secret",
+      "quiet",
+      "wise"
+    ]
+  },
+  {
+    "id": "ep16",
+    "status": "pending",
+    "title": "Pip Says I'm Sorry",
+    "moral": "Apologizing honestly heals friendship",
+    "mood": "path",
+    "vocab": [
+      "sorry",
+      "mistake",
+      "forgive",
+      "honest",
+      "friend"
+    ]
+  },
+  {
+    "id": "ep17",
+    "status": "pending",
+    "title": "The Tiny Yellow Umbrella",
+    "moral": "Helping one friend starts a chain of care",
+    "mood": "morning",
+    "vocab": [
+      "umbrella",
+      "raindrop",
+      "dry",
+      "help",
+      "warm"
+    ]
+  },
+  {
+    "id": "ep18",
+    "status": "pending",
+    "title": "Counting Ten Golden Stars",
+    "moral": "Calm counting makes bedtime peaceful",
+    "mood": "night",
+    "vocab": [
+      "count",
+      "yawn",
+      "pillow",
+      "peaceful",
+      "asleep"
+    ]
+  },
+  {
+    "id": "ep19",
+    "status": "pending",
+    "title": "The Garden of Waiting Seeds",
+    "moral": "Good things grow with care and time",
+    "mood": "morning",
+    "vocab": [
+      "seed",
+      "water",
+      "sprout",
+      "bloom",
+      "care"
+    ]
+  },
+  {
+    "id": "ep20",
+    "status": "pending",
+    "title": "Pip's Promise to the Meadow",
+    "moral": "Keeping promises builds trust",
+    "mood": "sunset",
+    "vocab": [
+      "promise",
+      "trust",
+      "clean",
+      "protect",
+      "together"
+    ]
+  }
+]
