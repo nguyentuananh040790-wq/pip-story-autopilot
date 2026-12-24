@@ -1,7 +1,7 @@
 [
   {
     "id": "ep01",
-    "status": "pending",
+    "status": "done",
     "title": "The Little Fox Who Lost His Laugh",
     "moral": "Sharing kindness brings joy back",
     "mood": "morning",
@@ -11,7 +11,8 @@
       "winding path",
       "share",
       "kindness"
-    ]
+    ],
+    "video_id": "TUQNSlSyDvk"
   },
   {
     "id": "ep02",
