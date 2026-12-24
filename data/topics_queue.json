@@ -16,7 +16,7 @@
   },
   {
     "id": "ep02",
-    "status": "pending",
+    "status": "done",
     "title": "Pip and the Sleepy Firefly",
     "moral": "Even small lights help in the dark",
     "mood": "night",
@@ -26,7 +26,8 @@
       "whisper",
       "lantern",
       "brave"
-    ]
+    ],
+    "video_id": "q-CaTiKc0ac"
   },
   {
     "id": "ep03",
