@@ -32,7 +32,7 @@ jobs:
 
       - name: 1. Generate story JSON (Gemini)
         env:
-          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEYS }}
         run: python scripts/1_generate_story.py
 
       - name: 2. Generate English voiceover (Edge-TTS)
