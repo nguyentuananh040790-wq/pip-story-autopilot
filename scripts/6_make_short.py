@@ -106,45 +106,89 @@ async def synth_all(scenes):
         s["duration"] = round(probe_duration(ap) + 0.35, 2)
     return scenes
 
+def fit_cover(img, target_w, target_h):
+    target_ratio = target_w / target_h
+    src_ratio = img.width / img.height
+    if src_ratio > target_ratio:
+        new_w = int(img.height * target_ratio)
+        left = (img.width - new_w) // 2
+        cropped = img.crop((left, 0, left + new_w, img.height))
+    else:
+        new_h = int(img.width / target_ratio)
+        top = (img.height - new_h) // 2
+        cropped = img.crop((0, top, img.width, top + new_h))
+    return cropped.resize((target_w, target_h), Image.LANCZOS)
+
 
 def make_vertical_frame(scene, idx, story, out_png):
     bg_key = scene.get("bg_key", SCENE_KEYS[idx % len(SCENE_KEYS)])
-    img_path = os.path.join(FALLBACK_DIR, f"{bg_key}.jpg")
-    if not os.path.exists(img_path):
-        img_path = os.path.join(FALLBACK_DIR, "morning.jpg")
+    vertical_path = os.path.join(FALLBACK_DIR, "vertical", f"{bg_key}.jpg")
+    landscape_path = os.path.join(FALLBACK_DIR, f"{bg_key}.jpg")
+    if not os.path.exists(landscape_path):
+        landscape_path = os.path.join(FALLBACK_DIR, "morning.jpg")
 
+    use_native_vertical = os.path.exists(vertical_path)
+    img_path = vertical_path if use_native_vertical else landscape_path
     src = Image.open(img_path).convert("RGB")
-    target_ratio = WIDTH / HEIGHT
-    src_ratio = src.width / src.height
-    if src_ratio > target_ratio:
-        new_w = int(src.height * target_ratio)
-        left = (src.width - new_w) // 2
-        cropped = src.crop((left, 0, left + new_w, src.height))
+
+    if use_native_vertical or (src.width / src.height) <= 0.85:
+        # Ưu tiên ảnh dọc 9:16 chuẩn (hiển thị trọn khung)
+        im = fit_cover(src, WIDTH, HEIGHT).convert("RGBA")
+        ov = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+        d = ImageDraw.Draw(ov)
+        d.rectangle([0, 0, WIDTH, 340], fill=(28, 20, 14, 110))
+        d.rectangle([0, 1260, WIDTH, HEIGHT], fill=(24, 18, 12, 160))
     else:
-        new_h = int(src.width / target_ratio)
-        top = (src.height - new_h) // 2
-        cropped = src.crop((0, top, src.width, top + new_h))
+        # Ảnh ngang 16:9: KHÔNG cắt nhân vật — làm nền mờ 9:16 + đóng khung tròn trọn ảnh ở giữa
+        bg = fit_cover(src, WIDTH, HEIGHT).filter(ImageFilter.GaussianBlur(radius=38)).convert("RGBA")
+        tint = Image.new("RGBA", (WIDTH, HEIGHT), (24, 18, 12, 125))
+        im = Image.alpha_composite(bg, tint)
 
-    im = cropped.resize((WIDTH, HEIGHT), Image.LANCZOS).convert("RGBA")
-    ov = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
-    d = ImageDraw.Draw(ov)
+        card_w = WIDTH - 64  # 1016px (giữ viền an toàn hai bên)
+        card_h = int(card_w * src.height / src.width)
+        card_x = (WIDTH - card_w) // 2
+        card_y = 430  # đặt ngay giữa vùng mắt nhìn, trên phụ đề và dưới badge
 
-    d.rectangle([0, 0, WIDTH, 340], fill=(28, 20, 14, 120))
-    d.rectangle([0, 1260, WIDTH, HEIGHT], fill=(24, 18, 12, 165))
+        # Viền kem ấm + bóng đổ nhẹ kiểu sách tranh thiếu nhi
+        ov = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+        d = ImageDraw.Draw(ov)
+        d.rounded_rectangle(
+            [card_x - 6, card_y + 12, card_x + card_w + 6, card_y + card_h + 24],
+            radius=38, fill=(0, 0, 0, 110),
+        )
+        d.rounded_rectangle(
+            [card_x - 8, card_y - 8, card_x + card_w + 8, card_y + card_h + 8],
+            radius=36, fill=(255, 244, 214, 245), outline=(224, 122, 63, 255), width=5,
+        )
+        im = Image.alpha_composite(im, ov)
 
+        card_img = src.resize((card_w, card_h), Image.LANCZOS).convert("RGBA")
+        mask = Image.new("L", (card_w, card_h), 0)
+        ImageDraw.Draw(mask).rounded_rectangle([0, 0, card_w, card_h], radius=30, fill=255)
+        im.paste(card_img, (card_x, card_y), mask)
+
+        ov = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+        d = ImageDraw.Draw(ov)
+
+    # Nhãn kênh + từ vựng ở phần trên (vùng an toàn Shorts)
     badge = str(story.get("word_badge") or "PIP'S STORY MEADOW").upper()[:28]
-    d.rounded_rectangle([90, 160, WIDTH - 90, 250], radius=45, fill=(255, 244, 214, 238), outline=(224, 122, 63, 255), width=6)
-    d.text((WIDTH // 2, 205), badge, font=load_font(40, bold=True), fill=(176, 72, 24, 255), anchor="mm")
+    d.rounded_rectangle([90, 170, WIDTH - 90, 260], radius=45, fill=(255, 244, 214, 240), outline=(224, 122, 63, 255), width=6)
+    d.text((WIDTH // 2, 215), badge, font=load_font(40, bold=True), fill=(176, 72, 24, 255), anchor="mm")
 
+    # Tên kênh nhỏ phía trên khung tranh cho đồng bộ nhận diện
+    if not (use_native_vertical or (src.width / src.height) <= 0.85):
+        d.text((WIDTH // 2, 345), "Pip's Story Meadow", font=load_font(34, bold=True), fill=(255, 244, 214, 235), anchor="mm")
+
+    # Phụ đề lớn đặt gọn dưới khung tranh, cao hơn thanh tiêu đề Shorts (~320px từ đáy)
     lines = textwrap.wrap(scene["voice"].strip(), width=28)[:5]
     if lines:
-        f_sub = load_font(46, bold=True)
-        line_h = 62
-        box_h = len(lines) * line_h + 56
-        box_y = 1520 - box_h
-        d.rounded_rectangle([70, box_y, WIDTH - 120, box_y + box_h], radius=30, fill=(24, 18, 14, 200))
+        f_sub = load_font(44, bold=True)
+        line_h = 60
+        box_h = len(lines) * line_h + 52
+        box_y = 1490 - box_h
+        d.rounded_rectangle([64, box_y, WIDTH - 104, box_y + box_h], radius=30, fill=(24, 18, 14, 210))
         for li, ln in enumerate(lines):
-            d.text((WIDTH // 2 - 25, box_y + 28 + li * line_h + 26), ln, font=f_sub, fill=(255, 255, 255, 255), anchor="mm")
+            d.text((WIDTH // 2 - 20, box_y + 26 + li * line_h + 24), ln, font=f_sub, fill=(255, 255, 255, 255), anchor="mm")
 
     Image.alpha_composite(im, ov).convert("RGB").save(out_png, "PNG")
 
@@ -155,13 +199,14 @@ def render_clip_smooth(scene, idx, png_path, out_mp4):
     motion = MOTIONS[idx % len(MOTIONS)]
     p = f"(on/{frames})"
 
-    if motion == "zoom-in":
-        zp = f"zoompan=z='1.0+0.07*{p}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={WIDTH}x{HEIGHT}:fps={FPS}"
+        if motion == "zoom-in":
+        zp = f"zoompan=z='1.0+0.04*{p}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={WIDTH}x{HEIGHT}:fps={FPS}"
     elif motion == "zoom-out":
-        zp = f"zoompan=z='1.07-0.07*{p}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={WIDTH}x{HEIGHT}:fps={FPS}"
+        zp = f"zoompan=z='1.04-0.04*{p}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={WIDTH}x{HEIGHT}:fps={FPS}"
     elif motion == "pan-left":
-        zp = f"zoompan=z=1.08:x='(iw-iw/zoom)*(1-{p})':y='ih/2-(ih/zoom/2)':d={frames}:s={WIDTH}x{HEIGHT}:fps={FPS}"
+        zp = f"zoompan=z=1.04:x='(iw-iw/zoom)*(1-{p})':y='ih/2-(ih/zoom/2)':d={frames}:s={WIDTH}x{HEIGHT}:fps={FPS}"
     else:
+        zp = f"zoompan=z=1.04:x='(iw-iw/zoom)*{p}':y='ih/2-(ih/zoom/2)':d={frames}:s={WIDTH}x{HEIGHT}:fps={FPS}"
         zp = f"zoompan=z=1.08:x='(iw-iw/zoom)*{p}':y='ih/2-(ih/zoom/2)':d={frames}:s={WIDTH}x{HEIGHT}:fps={FPS}"
 
     fade_out_st = max(0.2, dur - 0.35)
