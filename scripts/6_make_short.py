@@ -10,7 +10,7 @@ import requests
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 FALLBACK_DIR = "assets/fallback_scenes"
 BGM_PATH = "assets/bgm_lullaby.mp3"
