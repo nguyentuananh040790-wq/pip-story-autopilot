@@ -199,7 +199,7 @@ def render_clip_smooth(scene, idx, png_path, out_mp4):
     motion = MOTIONS[idx % len(MOTIONS)]
     p = f"(on/{frames})"
 
-        if motion == "zoom-in":
+    if motion == "zoom-in":
         zp = f"zoompan=z='1.0+0.04*{p}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={WIDTH}x{HEIGHT}:fps={FPS}"
     elif motion == "zoom-out":
         zp = f"zoompan=z='1.04-0.04*{p}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={WIDTH}x{HEIGHT}:fps={FPS}"
@@ -207,7 +207,6 @@ def render_clip_smooth(scene, idx, png_path, out_mp4):
         zp = f"zoompan=z=1.04:x='(iw-iw/zoom)*(1-{p})':y='ih/2-(ih/zoom/2)':d={frames}:s={WIDTH}x{HEIGHT}:fps={FPS}"
     else:
         zp = f"zoompan=z=1.04:x='(iw-iw/zoom)*{p}':y='ih/2-(ih/zoom/2)':d={frames}:s={WIDTH}x{HEIGHT}:fps={FPS}"
-        zp = f"zoompan=z=1.08:x='(iw-iw/zoom)*{p}':y='ih/2-(ih/zoom/2)':d={frames}:s={WIDTH}x{HEIGHT}:fps={FPS}"
 
     fade_out_st = max(0.2, dur - 0.35)
     vf = f"scale={SUP_W}:{SUP_H}:flags=lanczos,{zp},fade=t=in:st=0:d=0.3,fade=t=out:st={fade_out_st:.2f}:d=0.35,format=yuv420p"
@@ -222,8 +221,6 @@ def render_clip_smooth(scene, idx, png_path, out_mp4):
         "-t", f"{dur:.2f}",
         out_mp4,
     ])
-
-
 def upload_short(story, video_path):
     creds = Credentials(
         token=None,
