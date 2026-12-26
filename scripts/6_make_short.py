@@ -1,10 +1,13 @@
 import asyncio
+import base64
 import datetime
+import io
 import json
 import os
 import random
 import subprocess
 import textwrap
+import time
 import edge_tts
 import requests
 from google.oauth2.credentials import Credentials
@@ -21,6 +24,12 @@ VOICE = os.environ.get("TTS_VOICE", "en-US-AriaNeural")
 RATE = os.environ.get("TTS_RATE", "-10%")
 SCENE_KEYS = ["morning", "path", "sunset", "night"]
 MOTIONS = ["zoom-in", "pan-right", "zoom-out", "pan-left"]
+CF_MODEL = "@cf/black-forest-labs/flux-1-schnell"
+STYLE_SUFFIX = (
+    "warm cozy children's storybook watercolor illustration, soft pastel gouache, "
+    "gentle lighting, dreamy meadow woodland atmosphere, cute friendly animals, "
+    "full body centered composition with comfortable margins, no text, no watermark, no letters"
+)
 
 
 def get_api_keys():
@@ -60,10 +69,10 @@ Return ONLY valid JSON:
   "tags": ["shorts", "kids english", "bedtime story", "pip story meadow"],
   "word_badge": "WORD: KINDNESS",
   "scenes": [
-    {{"title": "Hook", "voice": "Short warm 1-2 sentence hook (18-24 words).", "bg_key": "morning"}},
-    {{"title": "Middle 1", "voice": "1-2 simple sentences (20-26 words).", "bg_key": "path"}},
-    {{"title": "Middle 2", "voice": "1-2 cozy sentences (20-26 words).", "bg_key": "sunset"}},
-    {{"title": "Closing", "voice": "Sweet ending + goodnight/see you tomorrow (16-22 words).", "bg_key": "night"}}
+    {{"title": "Hook", "voice": "Short warm 1-2 sentence hook (18-24 words).", "bg_key": "morning", "image_prompt": "Detailed visual scene in English showing Pip, Bella, or Sunny doing the exact action of this scene."}},
+    {{"title": "Middle 1", "voice": "1-2 simple sentences (20-26 words).", "bg_key": "path", "image_prompt": "Detailed visual scene in English matching this narration."}},
+    {{"title": "Middle 2", "voice": "1-2 cozy sentences (20-26 words).", "bg_key": "sunset", "image_prompt": "Detailed visual scene in English matching this narration."}},
+    {{"title": "Closing", "voice": "Sweet ending + goodnight/see you tomorrow (16-22 words).", "bg_key": "night", "image_prompt": "Detailed cozy bedtime visual scene in English matching this narration."}}
   ]
 }}
 Rules:
@@ -88,6 +97,42 @@ Rules:
     raise RuntimeError(f"Gemini Short generation failed: {last_err}")
 
 
+def generate_short_scene_image(scene, idx, out_path):
+    account_id = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
+    api_token = os.environ.get("CLOUDFLARE_API_TOKEN", "").strip()
+    if not account_id or not api_token:
+        return None
+
+    img_prompt = str(scene.get("image_prompt", "")).strip()
+    if not img_prompt:
+        img_prompt = (
+            f"Cute baby red fox Pip wearing round glasses and sky-blue scarf, "
+            f"{scene.get('voice', '')[:180]}"
+        )
+    full_prompt = f"{img_prompt}, {STYLE_SUFFIX}"[:1900]
+    url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{CF_MODEL}"
+    headers = {
+        "Authorization": f"Bearer {api_token}",
+        "Content-Type": "application/json",
+    }
+    for attempt in range(2):
+        try:
+            r = requests.post(url, headers=headers, json={"prompt": full_prompt, "steps": 4}, timeout=90)
+            if r.status_code != 200:
+                raise RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}")
+            b64 = (r.json().get("result") or {}).get("image")
+            if not b64:
+                raise RuntimeError("Empty image payload")
+            img = Image.open(io.BytesIO(base64.b64decode(b64))).convert("RGB")
+            img.save(out_path, "JPEG", quality=92)
+            print(f"  -> Generated AI image for short scene {idx + 1}: {out_path}")
+            return out_path
+        except Exception as exc:
+            print(f"  -> CF image attempt {attempt + 1} failed for scene {idx + 1}: {exc}")
+            time.sleep(2)
+    return None
+
+
 def probe_duration(path):
     out = subprocess.check_output([
         "ffprobe", "-v", "error", "-show_entries", "format=duration",
@@ -106,6 +151,7 @@ async def synth_all(scenes):
         s["duration"] = round(probe_duration(ap) + 0.35, 2)
     return scenes
 
+
 def fit_cover(img, target_w, target_h):
     target_ratio = target_w / target_h
     src_ratio = img.width / img.height
@@ -121,40 +167,52 @@ def fit_cover(img, target_w, target_h):
 
 
 def make_vertical_frame(scene, idx, story, out_png):
+    os.makedirs("build_short/images", exist_ok=True)
+    ai_path = generate_short_scene_image(scene, idx, f"build_short/images/s{idx + 1:02d}.jpg")
+
     bg_key = scene.get("bg_key", SCENE_KEYS[idx % len(SCENE_KEYS)])
     vertical_path = os.path.join(FALLBACK_DIR, "vertical", f"{bg_key}.jpg")
     landscape_path = os.path.join(FALLBACK_DIR, f"{bg_key}.jpg")
     if not os.path.exists(landscape_path):
         landscape_path = os.path.join(FALLBACK_DIR, "morning.jpg")
 
-    use_native_vertical = os.path.exists(vertical_path)
-    img_path = vertical_path if use_native_vertical else landscape_path
+    if ai_path and os.path.exists(ai_path):
+        img_path = ai_path
+        use_native_vertical = False
+    elif os.path.exists(vertical_path):
+        img_path = vertical_path
+        use_native_vertical = True
+    else:
+        img_path = landscape_path
+        use_native_vertical = False
+
     src = Image.open(img_path).convert("RGB")
 
     if use_native_vertical or (src.width / src.height) <= 0.85:
-        # Ưu tiên ảnh dọc 9:16 chuẩn (hiển thị trọn khung)
         im = fit_cover(src, WIDTH, HEIGHT).convert("RGBA")
         ov = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
         d = ImageDraw.Draw(ov)
         d.rectangle([0, 0, WIDTH, 340], fill=(28, 20, 14, 110))
         d.rectangle([0, 1260, WIDTH, HEIGHT], fill=(24, 18, 12, 160))
     else:
-        # Ảnh ngang 16:9: KHÔNG cắt nhân vật — làm nền mờ 9:16 + đóng khung tròn trọn ảnh ở giữa
+        # Không cắt nhân vật — nền mờ 9:16 + khung tranh bo tròn trọn vẹn (tối ưu cả 1:1 FLUX lẫn 16:9)
         bg = fit_cover(src, WIDTH, HEIGHT).filter(ImageFilter.GaussianBlur(radius=38)).convert("RGBA")
         tint = Image.new("RGBA", (WIDTH, HEIGHT), (24, 18, 12, 125))
         im = Image.alpha_composite(bg, tint)
 
-        card_w = WIDTH - 64  # 1016px (giữ viền an toàn hai bên)
-        card_h = int(card_w * src.height / src.width)
+        max_w = WIDTH - 64   # 1016px
+        max_h = 720          # vừa khít khoảng y=385..1105, không đụng badge hay phụ đề
+        scale = min(max_w / src.width, max_h / src.height)
+        card_w = int(src.width * scale)
+        card_h = int(src.height * scale)
         card_x = (WIDTH - card_w) // 2
-        card_y = 430  # đặt ngay giữa vùng mắt nhìn, trên phụ đề và dưới badge
+        card_y = 385 + (max_h - card_h) // 2
 
-        # Viền kem ấm + bóng đổ nhẹ kiểu sách tranh thiếu nhi
         ov = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
         d = ImageDraw.Draw(ov)
         d.rounded_rectangle(
             [card_x - 6, card_y + 12, card_x + card_w + 6, card_y + card_h + 24],
-            radius=38, fill=(0, 0, 0, 110),
+            radius=38, fill=(0, 0, 0, 115),
         )
         d.rounded_rectangle(
             [card_x - 8, card_y - 8, card_x + card_w + 8, card_y + card_h + 8],
@@ -170,22 +228,19 @@ def make_vertical_frame(scene, idx, story, out_png):
         ov = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
         d = ImageDraw.Draw(ov)
 
-    # Nhãn kênh + từ vựng ở phần trên (vùng an toàn Shorts)
     badge = str(story.get("word_badge") or "PIP'S STORY MEADOW").upper()[:28]
-    d.rounded_rectangle([90, 170, WIDTH - 90, 260], radius=45, fill=(255, 244, 214, 240), outline=(224, 122, 63, 255), width=6)
-    d.text((WIDTH // 2, 215), badge, font=load_font(40, bold=True), fill=(176, 72, 24, 255), anchor="mm")
+    d.rounded_rectangle([90, 165, WIDTH - 90, 255], radius=45, fill=(255, 244, 214, 240), outline=(224, 122, 63, 255), width=6)
+    d.text((WIDTH // 2, 210), badge, font=load_font(40, bold=True), fill=(176, 72, 24, 255), anchor="mm")
 
-    # Tên kênh nhỏ phía trên khung tranh cho đồng bộ nhận diện
     if not (use_native_vertical or (src.width / src.height) <= 0.85):
-        d.text((WIDTH // 2, 345), "Pip's Story Meadow", font=load_font(34, bold=True), fill=(255, 244, 214, 235), anchor="mm")
+        d.text((WIDTH // 2, 325), "Pip's Story Meadow", font=load_font(34, bold=True), fill=(255, 244, 214, 235), anchor="mm")
 
-    # Phụ đề lớn đặt gọn dưới khung tranh, cao hơn thanh tiêu đề Shorts (~320px từ đáy)
     lines = textwrap.wrap(scene["voice"].strip(), width=28)[:5]
     if lines:
         f_sub = load_font(44, bold=True)
         line_h = 60
         box_h = len(lines) * line_h + 52
-        box_y = 1490 - box_h
+        box_y = 1495 - box_h
         d.rounded_rectangle([64, box_y, WIDTH - 104, box_y + box_h], radius=30, fill=(24, 18, 14, 210))
         for li, ln in enumerate(lines):
             d.text((WIDTH // 2 - 20, box_y + 26 + li * line_h + 24), ln, font=f_sub, fill=(255, 255, 255, 255), anchor="mm")
@@ -221,6 +276,8 @@ def render_clip_smooth(scene, idx, png_path, out_mp4):
         "-t", f"{dur:.2f}",
         out_mp4,
     ])
+
+
 def upload_short(story, video_path):
     creds = Credentials(
         token=None,
