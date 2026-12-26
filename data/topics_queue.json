@@ -46,7 +46,7 @@
   },
   {
     "id": "ep04",
-    "status": "pending",
+    "status": "done",
     "title": "The Rainy Day Fort",
     "moral": "Turning boring days into creative fun",
     "mood": "sunset",
@@ -56,7 +56,8 @@
       "blanket",
       "imagine",
       "rainbow"
-    ]
+    ],
+    "video_id": "gt3TOioJGaY"
   },
   {
     "id": "ep05",
