@@ -40,7 +40,8 @@ jobs:
           TTS_VOICE: en-US-AriaNeural
           TTS_RATE: "-12%"
         run: python scripts/2_generate_voice.py
-        - name: 2b. Generate custom scene images (Cloudflare FLUX)
+
+      - name: 2b. Generate custom scene images (Cloudflare FLUX)
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
