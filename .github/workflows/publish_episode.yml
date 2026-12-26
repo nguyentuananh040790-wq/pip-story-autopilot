@@ -40,6 +40,11 @@ jobs:
           TTS_VOICE: en-US-AriaNeural
           TTS_RATE: "-12%"
         run: python scripts/2_generate_voice.py
+        - name: 2b. Generate custom scene images (Cloudflare FLUX)
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: python scripts/2b_generate_images.py
 
       - name: 3. Render 16:9 HD video (FFmpeg)
         run: python scripts/3_render_video.py
