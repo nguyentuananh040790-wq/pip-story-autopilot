@@ -149,6 +149,7 @@ def normalize_story(raw, topic):
             "title": s.get("title", f"Scene {i + 1}"),
             "voice": str(s.get("voice", "")).strip(),
             "bg_key": bg,
+            "image_prompt": str(s.get("image_prompt", "")).strip(),
             "motion": MOTIONS[i % len(MOTIONS)],
         })
     return {
@@ -202,7 +203,7 @@ Return ONLY valid JSON with this exact structure:
   ],
   "scenes": [
     {{"type": "cover", "title": "{topic['title']}", "voice": "Welcome to Pip's Story Meadow...", "bg_key": "cover"}},
-    {{"type": "story", "title": "Short scene title", "voice": "2-3 gentle, easy-to-understand sentences (25-45 words). No markdown, no emojis.", "bg_key": "morning|path|sunset|night"}},
+    {{"type": "story", "title": "Short scene title", "voice": "2-3 gentle, easy-to-understand sentences (25-45 words). No markdown, no emojis.", "bg_key": "morning|path|sunset|night", "image_prompt": "Detailed visual scene description in English showing Pip (baby red fox with round glasses and sky-blue scarf), Bella (white bunny), or Sunny (yellow bird) doing the exact action of this scene."}},
     {{"type": "vocab", "title": "Words We Learned Today", "voice": "Short warm review of the 5 words and goodnight wish.", "bg_key": "night"}}
   ]
 }}
