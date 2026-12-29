@@ -76,7 +76,7 @@
   },
   {
     "id": "ep06",
-    "status": "pending",
+    "status": "done",
     "title": "The Magic Saying Please",
     "moral": "Polite words open friendly doors",
     "mood": "path",
@@ -86,7 +86,8 @@
       "thank you",
       "gentle",
       "welcome"
-    ]
+    ],
+    "video_id": "Tadmf1ezn-w"
   },
   {
     "id": "ep07",
