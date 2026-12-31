@@ -91,7 +91,7 @@
   },
   {
     "id": "ep07",
-    "status": "pending",
+    "status": "done",
     "title": "Pip's First Night Under the Stars",
     "moral": "Nighttime sounds are friendly, not scary",
     "mood": "night",
@@ -101,7 +101,8 @@
       "twinkle",
       "safe",
       "dream"
-    ]
+    ],
+    "video_id": "2bTmxp0NeVE"
   },
   {
     "id": "ep08",
