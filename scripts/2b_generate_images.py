@@ -2,32 +2,59 @@ import base64
 import io
 import json
 import os
+import re
 import time
 import requests
 from PIL import Image
 
 STORY_PATH = "build/story.json"
 OUT_DIR = "build/images"
-STYLE_SUFFIX = (
-    "warm cozy children's storybook watercolor illustration, soft pastel gouache, "
-    "gentle lighting, dreamy meadow woodland atmosphere, cute friendly animals, "
-    "centered composition, no text, no watermark, no letters"
-)
 CF_MODEL = "@cf/black-forest-labs/flux-1-schnell"
 
+# Khóa cứng ngoại hình từng nhân vật (xoá tên riêng để FLUX không vẽ thành người/nai)
+CHARACTER_BIBLE = {
+    "pip": "a cute small orange-red baby fox kit with fluffy white-tipped tail, wearing round glasses and a sky-blue knitted scarf",
+    "bella": "a cute small fluffy white bunny rabbit with long floppy ears and a tiny pink bow",
+    "sunny": "a tiny cheerful round bright yellow songbird",
+    "oliver": "a gentle small brown owl with big warm eyes",
+    "tilly": "a cute little green turtle with a warm brown shell",
+}
 
-def generate_cf_image(prompt, account_id, api_token, out_path, steps=4, timeout=90):
+STYLE_PREFIX = (
+    "Children's picture book watercolor illustration, soft pastel gouache, "
+    "adorable woodland animal characters only. "
+)
+STYLE_SUFFIX = (
+    ", warm cozy storybook lighting, full body centered with comfortable margins, "
+    "strictly no humans, no people, no children, no deer, no text, no watermark, no letters"
+)
+
+
+def enforce_character_bible(raw_prompt):
+    p = str(raw_prompt or "").strip()
+    matched = False
+    for name, desc in CHARACTER_BIBLE.items():
+        pattern = re.compile(rf"\b{name}\b", re.IGNORECASE)
+        if pattern.search(p):
+            matched = True
+            p = pattern.sub(desc, p)
+    if not matched:
+        p = f"{CHARACTER_BIBLE['pip']}, {p}"
+    # Thay các từ dễ khiến FLUX vẽ ra người
+    for bad in [r"\blittle boy\b", r"\blittle girl\b", r"\bchildren\b", r"\bchild\b", r"\bhuman\b", r"\bperson\b"]:
+        p = re.sub(bad, "little woodland animal", p, flags=re.IGNORECASE)
+    return p
+
+
+def generate_cf_image(prompt, account_id, api_token, out_path, steps=6, timeout=90):
     url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{CF_MODEL}"
     headers = {
         "Authorization": f"Bearer {api_token}",
         "Content-Type": "application/json",
     }
-    full_prompt = f"{prompt.strip()}, {STYLE_SUFFIX}"[:1900]
-    payload = {
-        "prompt": full_prompt,
-        "steps": steps,
-    }
-    r = requests.post(url, headers=headers, json=payload, timeout=timeout)
+    locked_prompt = enforce_character_bible(prompt)
+    full_prompt = f"{STYLE_PREFIX}{locked_prompt}{STYLE_SUFFIX}"[:1900]
+    r = requests.post(url, headers=headers, json={"prompt": full_prompt, "steps": steps}, timeout=timeout)
     if r.status_code != 200:
         raise RuntimeError(f"Cloudflare HTTP {r.status_code}: {r.text[:250]}")
 
@@ -38,7 +65,6 @@ def generate_cf_image(prompt, account_id, api_token, out_path, steps=4, timeout=
 
     raw = base64.b64decode(b64)
     img = Image.open(io.BytesIO(raw)).convert("RGB")
-    # Cắt nhẹ theo tỉ lệ 16:9 chuẩn (1280x720) để không bị méo hình khi render video dài
     target_w, target_h = 1280, 720
     target_ratio = target_w / target_h
     src_ratio = img.width / img.height
@@ -77,15 +103,12 @@ def main():
         out_path = os.path.join(OUT_DIR, f"{s['id']}.jpg")
         img_prompt = str(s.get("image_prompt", "")).strip()
         if not img_prompt:
-            img_prompt = (
-                f"Cute baby red fox Pip wearing round glasses and sky-blue scarf in a magical meadow, "
-                f"scene: {s.get('title', '')}. {s.get('voice', '')[:180]}"
-            )
+            img_prompt = f"Pip in a sunny meadow, {s.get('title', '')}. {s.get('voice', '')[:160]}"
 
         print(f"[{i + 1}/{len(scenes)}] Generating image for {s['id']}...")
         for attempt in range(2):
             try:
-                generate_cf_image(img_prompt, account_id, api_token, out_path, steps=4)
+                generate_cf_image(img_prompt, account_id, api_token, out_path, steps=6)
                 ok_count += 1
                 print(f"  -> Saved {out_path}")
                 break
