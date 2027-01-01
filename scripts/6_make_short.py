@@ -5,6 +5,7 @@ import io
 import json
 import os
 import random
+import re
 import subprocess
 import textwrap
 import time
@@ -25,11 +26,39 @@ RATE = os.environ.get("TTS_RATE", "-10%")
 SCENE_KEYS = ["morning", "path", "sunset", "night"]
 MOTIONS = ["zoom-in", "pan-right", "zoom-out", "pan-left"]
 CF_MODEL = "@cf/black-forest-labs/flux-1-schnell"
-STYLE_SUFFIX = (
-    "warm cozy children's storybook watercolor illustration, soft pastel gouache, "
-    "gentle lighting, dreamy meadow woodland atmosphere, cute friendly animals, "
-    "full body centered composition with comfortable margins, no text, no watermark, no letters"
+
+# Khóa cứng ngoại hình từng nhân vật (xoá tên riêng để FLUX không vẽ thành người/nai)
+CHARACTER_BIBLE = {
+    "pip": "a cute small orange-red baby fox kit with fluffy white-tipped tail, wearing round glasses and a sky-blue knitted scarf",
+    "bella": "a cute small fluffy white bunny rabbit with long floppy ears and a tiny pink bow",
+    "sunny": "a tiny cheerful round bright yellow songbird",
+    "oliver": "a gentle small brown owl with big warm eyes",
+    "tilly": "a cute little green turtle with a warm brown shell",
+}
+
+STYLE_PREFIX = (
+    "Children's picture book watercolor illustration, soft pastel gouache, "
+    "adorable woodland animal characters only. "
 )
+STYLE_SUFFIX = (
+    ", warm cozy storybook lighting, full body centered with comfortable margins, "
+    "strictly no humans, no people, no children, no deer, no text, no watermark, no letters"
+)
+
+
+def enforce_character_bible(raw_prompt):
+    p = str(raw_prompt or "").strip()
+    matched = False
+    for name, desc in CHARACTER_BIBLE.items():
+        pattern = re.compile(rf"\b{name}\b", re.IGNORECASE)
+        if pattern.search(p):
+            matched = True
+            p = pattern.sub(desc, p)
+    if not matched:
+        p = f"{CHARACTER_BIBLE['pip']}, {p}"
+    for bad in [r"\blittle boy\b", r"\blittle girl\b", r"\bchildren\b", r"\bchild\b", r"\bhuman\b", r"\bperson\b"]:
+        p = re.sub(bad, "little woodland animal", p, flags=re.IGNORECASE)
+    return p
 
 
 def get_api_keys():
@@ -103,13 +132,9 @@ def generate_short_scene_image(scene, idx, out_path):
     if not account_id or not api_token:
         return None
 
-    img_prompt = str(scene.get("image_prompt", "")).strip()
-    if not img_prompt:
-        img_prompt = (
-            f"Cute baby red fox Pip wearing round glasses and sky-blue scarf, "
-            f"{scene.get('voice', '')[:180]}"
-        )
-    full_prompt = f"{img_prompt}, {STYLE_SUFFIX}"[:1900]
+    img_prompt = str(scene.get("image_prompt", "")).strip() or f"Pip in a cozy meadow, {scene.get('voice', '')[:160]}"
+    locked_prompt = enforce_character_bible(img_prompt)
+    full_prompt = f"{STYLE_PREFIX}{locked_prompt}{STYLE_SUFFIX}"[:1900]
     url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{CF_MODEL}"
     headers = {
         "Authorization": f"Bearer {api_token}",
@@ -117,7 +142,7 @@ def generate_short_scene_image(scene, idx, out_path):
     }
     for attempt in range(2):
         try:
-            r = requests.post(url, headers=headers, json={"prompt": full_prompt, "steps": 4}, timeout=90)
+            r = requests.post(url, headers=headers, json={"prompt": full_prompt, "steps": 6}, timeout=90)
             if r.status_code != 200:
                 raise RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}")
             b64 = (r.json().get("result") or {}).get("image")
