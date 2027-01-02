@@ -106,7 +106,7 @@
   },
   {
     "id": "ep08",
-    "status": "pending",
+    "status": "done",
     "title": "The Lost Blue Scarf",
     "moral": "Asking for help makes things faster",
     "mood": "path",
@@ -116,7 +116,8 @@
       "clue",
       "breeze",
       "grateful"
-    ]
+    ],
+    "video_id": "BJoY5f8srug"
   },
   {
     "id": "ep09",
